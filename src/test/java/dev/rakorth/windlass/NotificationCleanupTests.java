@@ -71,7 +71,7 @@ class NotificationCleanupTests {
     }
 
     private String create(Instant receivedOn, boolean read) {
-        String id = notifications.create(new NotificationRequest("Test", "", "cleanup-tests", receivedOn, null, null)).id();
+        String id = notifications.create(new NotificationRequest("Test", "", "cleanup-tests", receivedOn, null, null, null)).id();
         if (read) notifications.markSeen(id);
         return id;
     }

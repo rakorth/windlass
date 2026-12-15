@@ -128,6 +128,61 @@ class WindlassApplicationTests {
     }
 
     @Test
+    void createWithExternalIdReturnsExistingNotificationInsteadOfDuplicating() throws Exception {
+        var first = mvc.perform(post("/api/notifications").contentType("application/json").content("""
+                {"title":"Build 42 failed","notification_source":"CI","external_id":" build-42 "}
+                """))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.external_id").value("build-42")).andReturn();
+        String id = json.readTree(first.getResponse().getContentAsString()).get("id").asString();
+        mvc.perform(patch("/api/notifications/" + id + "/seen")).andExpect(status().isOk());
+
+        mvc.perform(post("/api/notifications").contentType("application/json").content("""
+                {"title":"Retried with different text","notification_source":"CI","external_id":"build-42"}
+                """))
+                .andExpect(status().isOk()).andExpect(header().string("Location", "/api/notifications/" + id))
+                .andExpect(jsonPath("$.id").value(id)).andExpect(jsonPath("$.title").value("Build 42 failed"))
+                .andExpect(jsonPath("$.unread").value(false));
+        mvc.perform(post("/api/notifications").contentType("application/json").content("""
+                {"title":"Same key, other source","notification_source":"Email","external_id":"build-42"}
+                """)).andExpect(status().isCreated());
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(post("/api/notifications").contentType("application/json").content("""
+                    {"title":"No key","notification_source":"CI"}
+                    """)).andExpect(status().isCreated()).andExpect(jsonPath("$.external_id").doesNotExist());
+        }
+        mvc.perform(get("/api/notifications")).andExpect(jsonPath("$.totalElements").value(4));
+
+        mvc.perform(delete("/api/notifications/" + id)).andExpect(status().isNoContent());
+        mvc.perform(post("/api/notifications").contentType("application/json").content("""
+                {"title":"Build 42 failed again","notification_source":"CI","external_id":"build-42"}
+                """)).andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(org.hamcrest.Matchers.not(id)));
+
+        for (String invalid : new String[]{"\"\"", "\"   \"", "\"" + "x".repeat(201) + "\""}) {
+            mvc.perform(post("/api/notifications").contentType("application/json")
+                            .content("{\"title\":\"Bad\",\"notification_source\":\"CI\",\"external_id\":" + invalid + "}"))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    void updatePreservesExternalIdAndRejectsSourceCollisions() throws Exception {
+        var result = mvc.perform(post("/api/notifications").contentType("application/json").content("""
+                {"title":"Ticket","notification_source":"Jira","external_id":"PROJ-1"}
+                """)).andExpect(status().isCreated()).andReturn();
+        String path = "/api/notifications/" + json.readTree(result.getResponse().getContentAsString()).get("id").asString();
+        mvc.perform(put(path).contentType("application/json").content("""
+                {"title":"Ticket updated","notification_source":"Jira","external_id":"ignored"}
+                """)).andExpect(status().isOk()).andExpect(jsonPath("$.external_id").value("PROJ-1"));
+        mvc.perform(post("/api/notifications").contentType("application/json").content("""
+                {"title":"Other","notification_source":"GitHub","external_id":"PROJ-1"}
+                """)).andExpect(status().isCreated());
+        mvc.perform(put(path).contentType("application/json").content("""
+                {"title":"Moved","notification_source":"GitHub"}
+                """)).andExpect(status().isConflict());
+        mvc.perform(get(path)).andExpect(jsonPath("$.notification_source").value("Jira"));
+    }
+
+    @Test
     void unreadStatePersistsAndSurvivesEdits() throws Exception {
         String body = """
                 {"title":"New notification","notification_source":"App"}

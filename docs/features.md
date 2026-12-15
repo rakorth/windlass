@@ -83,7 +83,7 @@ variable supplied to Windlass.
 Do not assume support for automatic email/GitHub/webhook ingestion, outbound
 notifications, authentication, authorization, user accounts,
 server-side text/source search, bulk actions, attachments, scheduled delivery,
-undo-delete, real-time updates, deduplication, idempotency keys,
+undo-delete, real-time updates, content-based deduplication,
 optimistic locking, or an OpenAPI/Swagger endpoint. The source string and external
 links describe other services; Windlass does not connect to them automatically.
 
