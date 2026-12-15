@@ -10,11 +10,14 @@ tests. There is no separate migration command required for deployment.
 Use an empty PostgreSQL schema for a new installation.
 [V1](../src/main/resources/db/migration/V1__create_notifications.sql) creates the
 notifications table. Flyway tracks applied versions in `flyway_schema_history`.
+[V2](../src/main/resources/db/migration/V2__add_notification_external_id.sql)
+adds the nullable `external_id` column and a partial unique index on
+`(notification_source, external_id)`. Existing notifications get no `external_id`.
 
 ## Adding a migration
 
 1. Add the next unused version to `src/main/resources/db/migration`, for example
-   `V2__add_notification_index.sql`. Use two underscores between version and name.
+   `V3__add_notification_index.sql`. Use two underscores between version and name.
 2. Write the change against the schema produced by all previous migrations.
    For example: `CREATE INDEX idx_notifications_source ON notifications(notification_source);`.
 3. Add migration tests for existing records as well as empty databases, and run

@@ -44,13 +44,13 @@ public class NotificationTools {
         return invoke(() -> service.get(id));
     }
 
-    @McpTool(name = "create_notification", description = "Create an unread notification. Title and notification_source are required. Create is not idempotent; inspect state before retrying an uncertain outcome.",
+    @McpTool(name = "create_notification", description = "Create an unread notification. Title and notification_source are required. With external_id, create is idempotent per source: if that source already has the external_id, the stored notification is returned unchanged. Without external_id, inspect state before retrying an uncertain outcome.",
             generateOutputSchema = true, annotations = @McpAnnotations(destructiveHint = false, idempotentHint = false, openWorldHint = false))
-    public Notification create(@McpToolParam(description = "Writable notification fields; exclude id and unread", required = true) NotificationRequest request) {
+    public Notification create(@McpToolParam(description = "Writable notification fields; exclude id and unread. Optional external_id deduplicates creates per source", required = true) NotificationRequest request) {
         return invoke(() -> service.create(validate(request)));
     }
 
-    @McpTool(name = "update_notification", description = "Replace editable notification content. Fetch current values first to preserve fields. Omitted description and maps are cleared; omitted received_on is preserved. Unread state is preserved.",
+    @McpTool(name = "update_notification", description = "Replace editable notification content. Fetch current values first to preserve fields. Omitted description and maps are cleared; omitted received_on is preserved. Unread state and external_id are preserved.",
             generateOutputSchema = true, annotations = @McpAnnotations(destructiveHint = true, idempotentHint = true, openWorldHint = false))
     public Notification update(
             @McpToolParam(description = "Notification ID", required = true) String id,

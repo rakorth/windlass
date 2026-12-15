@@ -226,6 +226,19 @@ class McpServerTests {
         assertError("read_json_doc", Map.of("name", "missing.json"), "not found");
     }
 
+    @Test
+    void createWithExternalIdIsIdempotentPerSource() {
+        var request = Map.<String, Object>of("title", "First", "notification_source", "MCP", "external_id", "event-1");
+        var first = call("create_notification", Map.of("request", request));
+        var second = call("create_notification", Map.of("request",
+                Map.of("title", "Retry", "notification_source", "MCP", "external_id", "event-1")));
+        assertEquals(first.get("id").asString(), second.get("id").asString());
+        assertEquals("First", second.get("title").asString());
+        assertEquals("event-1", second.get("external_id").asString());
+        assertError("create_notification", Map.of("request",
+                Map.of("title", "Blank", "notification_source", "MCP", "external_id", " ")), "external_id");
+    }
+
     private JsonNode call(String tool, Map<String, Object> arguments) {
         var result = client.callTool(new CallToolRequest(tool, arguments));
         assertFalse(Boolean.TRUE.equals(result.isError()), () -> result.content().toString());

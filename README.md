@@ -34,6 +34,7 @@ to change the port. The app is intended for local use and has no authentication.
 | `unread` | boolean | Defaults to `true`; mark as seen to set `false`. Preserved when editing. |
 | `external_links` | Map of labels to URL strings | Optional; defaults to `{}`. HTTP/HTTPS URLs only; shown as links opening in new tabs. Example: `{"Issue": "https://github.com/example/project/issues/1"}` |
 | `metadata_map` | JSON object | Optional; defaults to `{}`; supports nested JSON values |
+| `external_id` | string | Optional, up to 200 characters, unique per source. POSTing an existing one returns the stored notification (200) instead of a duplicate. Set at creation only. |
 
 Seen state persists across restarts.
 

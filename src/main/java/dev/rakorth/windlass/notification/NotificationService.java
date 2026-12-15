@@ -1,5 +1,6 @@
 package dev.rakorth.windlass.notification;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
@@ -28,7 +29,8 @@ public class NotificationService {
                 rs.getString("description"), rs.getString("notification_source"),
                 Instant.parse(rs.getString("received_on")),
                 json.readValue(rs.getString("metadata_map"), new TypeReference<Map<String, Object>>() {}),
-                json.readValue(rs.getString("external_links"), new TypeReference<Map<String, String>>() {}), rs.getInt("unread") != 0);
+                json.readValue(rs.getString("external_links"), new TypeReference<Map<String, String>>() {}), rs.getInt("unread") != 0,
+                rs.getString("external_id"));
     }
 
     public NotificationPage list(int page, int size, Boolean unread) {
@@ -100,19 +102,42 @@ public class NotificationService {
     }
 
     public Notification create(NotificationRequest request) {
-        var value = normalize(UUID.randomUUID().toString(), request, Instant.now(), true);
-        jdbc.update("INSERT INTO notifications (id, title, description, notification_source, received_on, metadata_map, external_links) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                value.id(), value.title(), value.description(), value.notification_source(),
-                value.received_on().toString(), json.writeValueAsString(value.metadata_map()), json.writeValueAsString(value.external_links()));
-        return value;
+        return createOrGet(request).notification();
     }
+
+    /**
+     * Inserts a notification. When the request carries an external_id that already exists for the
+     * same source, nothing is written and the stored notification is returned with created = false.
+     */
+    public CreateResult createOrGet(NotificationRequest request) {
+        var externalId = request.external_id() == null ? null : request.external_id().strip();
+        var value = normalize(UUID.randomUUID().toString(), request, Instant.now(), true, externalId);
+        int inserted = jdbc.update("INSERT INTO notifications (id, title, description, notification_source, received_on, metadata_map, external_links, external_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                value.id(), value.title(), value.description(), value.notification_source(),
+                value.received_on().toString(), json.writeValueAsString(value.metadata_map()),
+                json.writeValueAsString(value.external_links()), externalId);
+        if (inserted == 1) return new CreateResult(value, true);
+        if (externalId == null) throw new IllegalStateException("Notification insert was ignored");
+        var existing = jdbc.query("SELECT * FROM notifications WHERE notification_source = ? AND external_id = ?",
+                mapper, value.notification_source(), externalId).stream().findFirst()
+                .orElseThrow(() -> new IllegalStateException("Notification insert was ignored"));
+        return new CreateResult(existing, false);
+    }
+
+    public record CreateResult(Notification notification, boolean created) {}
 
     public Notification update(String id, NotificationRequest request) {
         var existing = get(id);
-        var value = normalize(id, request, existing.received_on(), existing.unread());
-        int changed = jdbc.update("UPDATE notifications SET title = ?, description = ?, notification_source = ?, received_on = ?, metadata_map = ?, external_links = ? WHERE id = ?",
-                value.title(), value.description(), value.notification_source(), value.received_on().toString(),
-                json.writeValueAsString(value.metadata_map()), json.writeValueAsString(value.external_links()), id);
+        var value = normalize(id, request, existing.received_on(), existing.unread(), existing.external_id());
+        int changed;
+        try {
+            changed = jdbc.update("UPDATE notifications SET title = ?, description = ?, notification_source = ?, received_on = ?, metadata_map = ?, external_links = ? WHERE id = ?",
+                    value.title(), value.description(), value.notification_source(), value.received_on().toString(),
+                    json.writeValueAsString(value.metadata_map()), json.writeValueAsString(value.external_links()), id);
+        } catch (DuplicateKeyException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Another notification from that source already has external_id " + existing.external_id());
+        }
         if (changed == 0) throw notFound();
         return get(id);
     }
@@ -136,7 +161,7 @@ public class NotificationService {
                 cutoff.toString().replace("Z", ""));
     }
 
-    private Notification normalize(String id, NotificationRequest request, Instant fallback, boolean unread) {
+    private Notification normalize(String id, NotificationRequest request, Instant fallback, boolean unread, String externalId) {
         var links = request.external_links() == null ? Map.<String, String>of() : request.external_links();
         links.forEach((label, url) -> {
             try {
@@ -152,7 +177,7 @@ public class NotificationService {
         });
         return new Notification(id, request.title().strip(), request.description() == null ? "" : request.description(),
                 request.notification_source().strip(), request.received_on() == null ? fallback : request.received_on(),
-                request.metadata_map() == null ? Map.of() : request.metadata_map(), links, unread);
+                request.metadata_map() == null ? Map.of() : request.metadata_map(), links, unread, externalId);
     }
 
     private ResponseStatusException notFound() {

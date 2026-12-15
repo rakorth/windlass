@@ -32,8 +32,10 @@ public class NotificationController {
 
     @PostMapping
     public ResponseEntity<Notification> create(@Valid @RequestBody NotificationRequest request) {
-        var notification = service.create(request);
-        return ResponseEntity.created(URI.create("/api/notifications/" + notification.id())).body(notification);
+        var result = service.createOrGet(request);
+        var location = URI.create("/api/notifications/" + result.notification().id());
+        if (!result.created()) return ResponseEntity.ok().location(location).body(result.notification());
+        return ResponseEntity.created(location).body(result.notification());
     }
 
     @PutMapping("/{id}")

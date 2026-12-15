@@ -62,8 +62,8 @@ as tool success. Validation errors explain invalid input, missing records report
 
 The `request` object uses the existing [notification model](data-model.md):
 `title` and `notification_source` are required; `description`, `received_on`,
-`metadata_map`, and `external_links` are optional. `id` and `unread` are response
-fields and are not writable. For example, these are create tool arguments:
+`metadata_map`, `external_links`, and `external_id` are optional. `id` and `unread`
+are response fields and are not writable. For example, these are create tool arguments:
 
 ```json
 {
@@ -84,8 +84,10 @@ Update replaces editable content, matching REST PUT. Fetch current values first
 and preserve fields you want to retain. Omitted description and maps are cleared;
 omitted `received_on` retains the stored timestamp. Updates preserve unread state.
 Mark-seen is explicit and repeatable. Delete is permanent; subsequent operations
-on that ID return an error. Create has no deduplication or idempotency key: inspect
-state before retrying a create after a timeout or uncertain outcome.
+on that ID return an error. Create with `external_id` is idempotent per source:
+if that source already has the `external_id`, the stored notification is returned
+unchanged. Without it, inspect state before retrying a create after a timeout
+or uncertain outcome. Update preserves `external_id`.
 
 ## Document tools
 

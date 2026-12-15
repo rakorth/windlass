@@ -66,6 +66,7 @@ eligible for the next cleanup; retention is measured from receipt.
 | `metadata_map` | JSON object | Optional; arbitrary nested JSON values; absent/null becomes `{}` |
 | `external_links` | JSON object of string values | Maps nonblank labels to absolute HTTP/HTTPS URLs with a host; absent/null becomes `{}` |
 | `unread` | boolean | Response-only; starts `true`, changed by PATCH `/seen` or `/unread`; preserved by PUT |
+| `external_id` | string | Optional on POST; nonblank, maximum 200 characters; trimmed; unique per `notification_source`; ignored and preserved by PUT; omitted from responses when unset |
 
 External links are displayed as clickable labels in the UI and open in new tabs. Do not use relative URLs or `javascript:`, `data:`, or other schemes.
 
@@ -100,7 +101,9 @@ curl --fail-with-body --silent --show-error --max-time 15 \
   "$WINDLASS_BASE_URL/api/notifications"
 ```
 
-Do not interpolate notification text directly into shell commands. Save the returned ID for subsequent operations. `metadata_map` can carry a source event ID for client-side duplicate checks, but the service does not enforce uniqueness or accept idempotency keys.
+Do not interpolate notification text directly into shell commands. Save the returned ID for subsequent operations.
+
+To avoid duplicates, include the source event's own ID as `external_id`. If the same `notification_source` already has that `external_id`, POST returns `200` with the existing notification, unchanged, instead of `201` with a new one. This makes retries after a timeout safe. Without `external_id`, POST always creates a new record, so inspect state before retrying an uncertain create. A deleted notification's `external_id` can be reused.
 
 ## Find and inspect
 
@@ -116,7 +119,7 @@ Use a JSON parser rather than text matching to select IDs. If multiple records m
 
 ## Update without discarding fields
 
-PUT replaces editable content; it is not a partial update. Fetch the latest notification, retain all six writable fields, apply the requested changes, then PUT the full payload. In particular, omitting `description`, `metadata_map`, or `external_links` clears them. Omit the response-only `id` and `unread` fields.
+PUT replaces editable content; it is not a partial update. Fetch the latest notification, retain all six editable fields, apply the requested changes, then PUT the full payload. In particular, omitting `description`, `metadata_map`, or `external_links` clears them. Omit the response-only `id` and `unread` fields; `external_id` cannot be changed by PUT. PUT returns `409` if a source change would collide with another notification's `external_id`.
 
 For example, fetch an identified notification before preparing `notification-update.json`:
 
